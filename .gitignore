@@ -10,6 +10,8 @@ public/qa-preview/
 .env
 .env.*
 !.env.example
+!.env.whatsapp.example
+whatsapp.log
 .dev.vars
 .dev.vars.*
 node_modules/

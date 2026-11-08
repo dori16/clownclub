@@ -65,14 +65,37 @@ Ogni amico installa la PWA e preme **Attiva notifiche**. Su iPhone va fatto dall
 
 Il service worker conserva i file dell'app per l'uso offline ed esclude le API.
 
+## Riepilogo quotidiano su WhatsApp
+
+Ogni mattina il bot scrive nel gruppo WhatsApp a chi tocca pagare (chi ha il debito più alto), l'appello delle uscite di oggi, i bidoni del giorno e le prossime uscite. Vercel prepara il testo, un computer di casa lo invia con [OpenWA](https://github.com/rmyndharis/OpenWA). Il computer di casa non va esposto su internet: è lui a chiedere il testo al sito.
+
+> ⚠️ OpenWA non è ufficiale: WhatsApp può bloccare il numero collegato. Usa **una SIM dedicata**, mai il tuo numero personale. Prima di collegarla usala qualche giorno a mano (foto profilo, qualche messaggio).
+
+1. **Su Vercel** aggiungi `DIGEST_TOKEN`, un valore casuale di almeno 24 caratteri (`npm run secret:generate`, togli `SESSION_SECRET=`), poi redeploy. Il foglio Google deve essere collegato.
+2. **OpenWA sul computer di casa** (serve Docker Desktop), seguendo la [guida ufficiale](https://github.com/rmyndharis/OpenWA#-quick-start):
+   ```bash
+   git clone https://github.com/rmyndharis/OpenWA.git && cd OpenWA
+   docker compose -f docker-compose.dev.yml up -d
+   docker exec openwa-api cat /app/data/.api-key
+   ```
+   Apri `http://localhost:2785`, entra con la chiave, crea una sessione (motore `whatsapp-web.js`, meno a rischio di blocco), avviala e scansiona il QR con il telefono della SIM dedicata. Aggiungi quel numero al gruppo WhatsApp.
+3. **In questa cartella** copia `.env.whatsapp.example` in `.env.whatsapp` e compila indirizzo del sito, `DIGEST_TOKEN`, chiave e ID sessione di OpenWA. Poi:
+   ```bash
+   npm run whatsapp:groups    # trova l'ID del gruppo (finisce con @g.us) e mettilo in WHATSAPP_GROUP_ID
+   npm run whatsapp:preview   # mostra il messaggio senza inviarlo
+   npm run whatsapp:send      # invia adesso (lo stesso giorno parte una volta sola)
+   npm run whatsapp:install   # su Mac: invio automatico ogni giorno alle 9 (oppure: -- 08:30)
+   ```
+   Il log è in `whatsapp.log`. Per fermare l'invio: `npm run whatsapp:uninstall`. Il Mac deve essere acceso con Docker avviato: se dorme, il messaggio parte al risveglio.
+
 ## Struttura
 
 ```text
 public/          Interfaccia, manifest e service worker (serviti come file statici)
 api/handler.js   Funzione Vercel: riceve /api/* e la passa al server
-worker/          API: login, area admin, sincronizzazione col foglio, Web Push, Redis
+worker/          API: login, area admin, sincronizzazione col foglio, Web Push, Redis, riepilogo WhatsApp
 admin-assets/    Script e guida serviti solo dopo la password admin
-scripts/         Build, sviluppo locale, generazione chiavi
+scripts/         Build, sviluppo locale, generazione chiavi, invio WhatsApp da casa
 tests.mjs        Contabilità, import CSV, assenze e cifratura
 server-tests.mjs Login, sessioni, area admin, notifiche e protocollo Web Push
 ```

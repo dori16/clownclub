@@ -1,4 +1,4 @@
-import {url64,from64,allowedPushEndpoint,sendPush} from './push.js';import {storeFor} from './store.js';
+import {url64,from64,allowedPushEndpoint,sendPush} from './push.js';import {storeFor} from './store.js';import {openVault,romeDate,pickGroup,dailyDigest} from './digest.js';
 const textEncoder=new TextEncoder();
 const json=(value,status=200,headers={})=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers}});
 async function digest(value){return url64(await crypto.subtle.digest('SHA-256',textEncoder.encode(value)));}
@@ -34,6 +34,21 @@ export default {async fetch(request,env,ctx){try{const u=new URL(request.url),pa
     const d=await body(request);if(!await samePassword(d.password,env.CLUB_PASSWORD))return json({error:'Password errata'},401);
     const id=await visitor(request,env)||url64(crypto.getRandomValues(new Uint8Array(12)));
     return json({ok:true},200,{'Set-Cookie':cookieHeader('cc-club',await issue(env,'c',id,CLUB_DAYS*86400000),'/',CLUB_DAYS*86400,isSecure(u))});
+  }
+  // Daily WhatsApp digest for the home script: needs DIGEST_TOKEN, not a club cookie.
+  if(path==='/api/digest'&&request.method==='GET'){
+   const token=clean(env.DIGEST_TOKEN);if(token.length<24)return json({error:'Riepilogo WhatsApp non attivo: imposta DIGEST_TOKEN (almeno 24 caratteri)'},404);
+   if(!(await rate(env,'digest:'+clientIp(request),20,3600000)))return json({error:'Troppe richieste. Riprova più tardi.'},429);
+   const given=(request.headers.get('Authorization')||'').replace(/^Bearer\s+/i,'');
+   if(!(await samePassword(given,token)))return json({error:'Token non valido'},401);
+   try{
+    const settings=await sheets(env);if(!settings)return json({error:'Il foglio non è ancora collegato'},409);
+    const target=new URL(settings.url);target.searchParams.set('token',settings.token);target.searchParams.set('t',Date.now());
+    const data=await(await fetch(target,{redirect:'follow',signal:AbortSignal.timeout(25000)})).json();
+    if(!data?.ok||!data.envelope)return json({error:'Archivio non disponibile nel foglio'},502);
+    const g=pickGroup(await openVault(data.envelope,env.CLUB_PASSWORD),u.searchParams.get('group')),today=romeDate();
+    return json({group:g.name,date:today,text:dailyDigest(g,today,u.origin+'/')});
+   }catch(err){return json({error:String(err?.message||'Riepilogo non riuscito')},500);}
   }
   const id=await visitor(request,env);
   if(!id)return json({error:'Entra con la password del circo'},401);

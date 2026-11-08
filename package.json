@@ -4,12 +4,17 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests.mjs server-tests.mjs",
+    "test": "node --test tests.mjs server-tests.mjs digest-tests.mjs",
     "build": "bash scripts/build.sh",
     "dev": "node --env-file-if-exists=.env scripts/dev.mjs",
     "vapid:generate": "node scripts/generate-vapid.mjs",
     "vault:init": "node --env-file-if-exists=.env scripts/init-vault.mjs",
-    "secret:generate": "node -e \"console.log('SESSION_SECRET='+require('crypto').randomBytes(32).toString('base64url'))\""
+    "secret:generate": "node -e \"console.log('SESSION_SECRET='+require('crypto').randomBytes(32).toString('base64url'))\"",
+    "whatsapp:preview": "node --env-file-if-exists=.env.whatsapp scripts/whatsapp-daily.mjs preview",
+    "whatsapp:groups": "node --env-file-if-exists=.env.whatsapp scripts/whatsapp-daily.mjs groups",
+    "whatsapp:send": "node --env-file-if-exists=.env.whatsapp scripts/whatsapp-daily.mjs send",
+    "whatsapp:install": "node scripts/whatsapp-install.mjs",
+    "whatsapp:uninstall": "node scripts/whatsapp-install.mjs uninstall"
   },
   "engines": {
     "node": "24.x"
