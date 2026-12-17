@@ -68,10 +68,17 @@ export default {async fetch(request,env,ctx){try{const u=new URL(request.url),pa
     return json({error:'Operazione non disponibile'},404);
   }
   if(path==='/api/sync'){
-    const settings=await sheets(env);if(!settings)return json({ok:false,error:'Il foglio non è ancora collegato da Doriano'},409);const target=new URL(settings.url);let opts={redirect:'follow',signal:AbortSignal.timeout(25000)};
-    if(request.method==='GET'){target.searchParams.set('token',settings.token);target.searchParams.set('t',Date.now());}else if(request.method==='POST'){const d=await body(request);opts={...opts,method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:settings.token,expectedRevision:d.expectedRevision,envelope:d.envelope})};}else return json({error:'Metodo non supportato'},405);
+    const settings=await sheets(env);if(!settings)return json({ok:false,error:'Il foglio non è ancora collegato da Doriano'},409);
+    // Redis keeps the last known copy of the sheet: reads answer in milliseconds instead of waiting for Apps Script.
+    const store=storeFor(env),CACHE='cc:vault-cache',cached=async()=>{try{const c=JSON.parse(await store.get(CACHE)||'null');return c&&c.url===settings.url?c:null;}catch{return null;}},remember=async(revision,envelope)=>{try{await store.set(CACHE,JSON.stringify({url:settings.url,revision,envelope}));}catch{try{await store.del(CACHE);}catch{}}};
+    if(request.method==='GET'&&u.searchParams.get('fresh')!=='1'){const c=await cached();if(c)return json({ok:true,revision:c.revision,envelope:c.envelope,cached:true});}
+    const target=new URL(settings.url);let opts={redirect:'follow',signal:AbortSignal.timeout(25000)},sent=null;
+    if(request.method==='GET'){target.searchParams.set('token',settings.token);target.searchParams.set('t',Date.now());}else if(request.method==='POST'){const d=await body(request);sent=d.envelope;opts={...opts,method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:settings.token,expectedRevision:d.expectedRevision,envelope:d.envelope})};}else return json({error:'Metodo non supportato'},405);
     let r;try{r=await fetch(target,opts);}catch{return json({ok:false,error:'Google Sheets non raggiungibile. Riprova tra poco.'},502);}
     const text=await r.text();let data;try{data=JSON.parse(text);}catch{const login=/accounts\.google\.com|ServiceLogin/.test(r.url+text);return json({ok:false,error:login?'Il foglio chiede il login Google: in Apps Script distribuisci la web app con accesso “Chiunque”.':`Il foglio non risponde con dati validi (HTTP ${r.status}). Controlla che l’URL finisca con /exec e che il deployment sia aggiornato.`},502);}
+    if(data?.ok&&request.method==='GET')await remember(data.revision,data.envelope);
+    else if(data?.ok&&sent)await remember(data.revision,sent);
+    else if(data?.conflict){try{await store.del(CACHE);}catch{}}
     if(data&&data.ok===false&&!data.conflict&&data.error)data.error='Google Sheets: '+data.error;
     return json(data);
   }
